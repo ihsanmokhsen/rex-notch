@@ -3,6 +3,7 @@ name = "rex-notch"
 version = "0.1.0"
 edition = "2021"
 description = "Dynamic island berbentuk mata untuk Windows: Win32 murni di atas WebView2"
+license = "MIT"
 
 [dependencies]
 webview2-com = "0.39.1"

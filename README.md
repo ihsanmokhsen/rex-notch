@@ -20,3 +20,6 @@ Dynamic island untuk Windows: poni di tengah atas setiap monitor dengan sepasang
 Pencarian (Ctrl+Alt+F) hanya mencocokkan nama, bukan isi. Spasi berarti DAN, `!kata` mengecualikan, `/` mencocokkan seluruh path. Yang didata hanya folder, dokumen, gambar, video, audio, arsip, dan pintasan aplikasi; folder sistem dilewati (daftarnya di `src/index.rs` dan `system_dir` di `src/finder.rs`). Indeks disimpan di `data\index.bin` dan boleh dihapus; akan dibuat ulang.
 
 Waktu shalat dihitung di komputer (Subuh 20°, Isya 18°, ihtiyat 2 menit), tanpa internet.
+
+
+Lisensi: [MIT](LICENSE)
