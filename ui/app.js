@@ -25,7 +25,7 @@ const CITIES = {
 const OWN = 'Koordinat sendiri';
 const zone = -new Date().getTimezoneOffset() / 60;
 const fresh = () => ({
-  todos: [], reminders: [], notes: [], logs: [], focus: [], links: [], clips: [], tray: [], last: {},
+  todos: [], notes: [], logs: [], focus: [], links: [], clips: [], tray: [], last: {},
   pomo: { phase: 'focus', running: false, end: 0, left: 25 * MIN, count: 0, task: '' },
   set: {
     openOn: 'hover', idleText: true, hud: true, hideFull: false, clip: true, sound: true,
@@ -273,8 +273,7 @@ function chime() {
 let alertTimer = 0;
 // Pemberitahuan berupa data biasa agar bisa ditampilkan dan dijawab di monitor mana pun.
 const EFFECTS = {
-  'reminder.ok': cheer,
-  'reminder.snooze': a => S.reminders.push({ id: uid(), text: a.title, at: Date.now() + 5 * MIN, repeat: 'none', done: null }),
+  'agenda.snooze': a => { const t = find('todos', a.todo); if (t) t.ring = Date.now() + 5 * MIN; },
   'pomo.go': a => { if (!S.pomo.running) setPhase(a.phase, true); },
 };
 function pushAlert(a) {
@@ -343,13 +342,12 @@ function fire(now) {
     });
   }
   last = Math.max(last, now);
-  for (const r of S.reminders.filter(r => !r.done && r.at <= now)) {
-    const text = r.text, was = r.at, next = L.nextRepeat(r.at, r.repeat, now);
-    if (next) r.at = next; else r.done = now;
+  for (const t of S.todos.filter(t => t.ring && t.ring <= now)) {
+    // Yang terlewat sejak hari sebelumnya (komputer mati) tidak diumumkan lagi.
+    const show = !t.done && dayKey(t.ring) === dayKey(now);
+    t.ring = null;
     save();
-    pushAlert({
-      title: text, text: `Pengingat ${fmtWhen(was)}`, kind: 'reminder', buttons: [['Selesai', 'ok'], ['Tunda 5 menit', 'snooze']],
-    });
+    if (show) pushAlert({ title: t.text, text: t.time ? `Pukul ${t.time}` : 'Kegiatan', kind: 'agenda', todo: t.id, buttons: [['Baik', 'ok'], ['Tunda 5 menit', 'snooze']] });
   }
   if (P.running && P.end <= now) finishPhase();
 }
@@ -381,9 +379,7 @@ const fmtDate = F({ day: 'numeric', month: 'short', year: 'numeric' });
 const fmtDow = F({ weekday: 'long', day: 'numeric', month: 'short' }), fmtMonth = F({ month: 'long', year: 'numeric' });
 const hm = t => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const ms = v => { const s = Math.ceil(v / 1000); return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; };
-const fmtWhen = t => dayKey(t) === dayKey(Date.now()) ? hm(t) : `${fmtDay(t)}, ${hm(t)}`;
 const until = v => { const m = Math.ceil(v / MIN); return m < 60 ? `${m} menit lagi` : `${Math.floor(m / 60)} jam ${m % 60} menit lagi`; };
-const local = t => `${dayKey(t)}T${hm(t)}`;
 const num = n => Number(n).toLocaleString('id-ID', { maximumFractionDigits: 2 });
 
 // Hanya menyentuh teks yang berubah tiap detik, tanpa menggambar ulang panel.
@@ -420,7 +416,7 @@ const act = (a, id, ic, label, cls = '') => `<button class="x ${cls}" data-act="
 const GROUPS = [
   ['cari', 'Cari', [['search']]],
   ['hari', 'Hari ini', [['today']]],
-  ['tugas', 'Tugas', [['todo', 'To-Do'], ['reminder', 'Pengingat'], ['notes', 'Catatan']]],
+  ['tugas', 'Tugas', [['todo', 'To-Do'], ['notes', 'Catatan']]],
   ['skp', 'SKP', [['skp', 'Harian'], ['recap', 'Mingguan']]],
   ['waktu', 'Waktu', [['clock', 'Jam'], ['calendar', 'Kalender'], ['prayer', 'Shalat'], ['pomo', 'Pomodoro']]],
   ['simpanan', 'Simpanan', [['clips', 'Clipboard'], ['tray', 'Tray'], ['links', 'Pintasan']]],
@@ -437,17 +433,27 @@ $('.tip.right').innerHTML = icon('settings');
 // ---------- Panel ----------
 // skpDay: hari yang dibuka di SKP; null berarti hari ini.
 const ui = { skpDay: null, note: null, month: null, day: null, week: 0, copied: false, stat: {} };
-const byDue = (a, b) => !!a.done - !!b.done || !!b.star - !!a.star || (a.due || '9').localeCompare(b.due || '9') || b.created - a.created;
+// Yang berjam lebih dulu, urut jam; sisanya menurut penting dan waktu dibuat.
+const byTime = (a, b) => (a.time || '99').localeCompare(b.time || '99') || !!b.star - !!a.star || b.created - a.created;
+const byDue = (a, b) => !!a.done - !!b.done || (a.due || '9').localeCompare(b.due || '9') || byTime(a, b);
+// Bunyi pada jam kegiatan; null bila tidak berjam atau jamnya sudah lewat.
+const setRing = t => { const at = t.due && t.time ? new Date(`${t.due}T${t.time}`).getTime() : 0; t.ring = at > Date.now() ? at : null; };
 const line = (label, value, go, cls = '') => go
   ? `<button class="line" data-act="tab" data-id="${go}"><span>${label}</span><span class="num ${cls}">${value}</span></button>`
   : `<div class="line"><span>${label}</span><span class="num ${cls}">${value}</span></div>`;
-const todoRow = t => {
+const todoRow = (t, dated = true) => {
   const late = !t.done && t.due && t.due < dayKey(Date.now());
   return `<div class="item ${t.done ? 'done' : ''}"><input type="checkbox" data-act="todo-done" data-id="${t.id}" ${t.done ? 'checked' : ''} aria-label="Selesai">
-    <input class="t" value="${esc(t.text)}" data-edit="todos.${t.id}.text" aria-label="Tugas">
-    ${t.due ? `<span class="num ${late ? 'bad' : 'dim'}">${late ? 'Lewat ' : ''}${fmtDay(L.fromKey(t.due))}</span>` : ''}
-    ${act('todo-star', t.id, 'star', 'Penting', t.star ? 'on' : '')}${act('del-todos', t.id, 'del', 'Hapus')}</div>`;
+    ${t.due ? `<input class="tm" value="${t.time || ''}" data-edit="todos.${t.id}.time" placeholder="--:--" title="Jam" aria-label="Jam">` : ''}
+    <input class="t" value="${esc(t.text)}" data-edit="todos.${t.id}.text" title="${esc(t.text)}" aria-label="Kegiatan">
+    ${t.due && (dated || late) ? `<span class="num ${late ? 'bad' : 'dim'}">${late ? 'Lewat ' : ''}${fmtDay(L.fromKey(t.due))}</span>` : ''}
+    ${dated ? act('todo-star', t.id, 'star', 'Penting', t.star ? 'on' : '') : ''}${act('del-todos', t.id, 'del', 'Hapus')}</div>`;
 };
+// Daftar kegiatan satu hari beserta kolom pengisiannya; dipakai Hari ini dan Kalender.
+const agenda = (title, key, list) => `<div><div class="row"><h2 class="grow">${title}</h2><span class="dim">${fmtDow(L.fromKey(key))}</span></div>
+  <div class="list">${list.sort((a, b) => !!a.done - !!b.done || byTime(a, b)).map(t => todoRow(t, false)).join('') || empty('Belum ada kegiatan.')}</div>
+  <form class="row" data-form="todo"><input type="hidden" name="due" value="${key}">${timeField}<input class="grow" name="text" placeholder="Kegiatan" required><button class="btn main">Tambah</button></form></div>`;
+const timeField = '<input class="tm" name="time" placeholder="Jam" title="Contoh: 8, 08.30, atau 1430" aria-label="Jam" autocomplete="off" data-first>';
 const empty = t => `<p class="empty">${t}</p>`;
 
 const VIEWS = {
@@ -459,39 +465,25 @@ const VIEWS = {
   today() {
     const now = Date.now(), key = dayKey(now), h = new Date(now).getHours();
     const greet = h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 18 ? 'Selamat sore' : 'Selamat malam';
-    const due = S.todos.filter(t => !t.done && (!t.due || t.due <= key)).sort(byDue);
-    const rem = S.reminders.filter(r => !r.done && dayKey(r.at) === key).sort((a, b) => a.at - b.at);
-    const mins = S.focus.filter(f => dayKey(f.at) === key).reduce((s, f) => s + f.min, 0);
-    return `<div class="cols" style="grid-template-columns:270px 1fr"><div>
-      <h3>${greet}</h3><div class="big" data-live="time"></div><p>${fmtLong(now)}</p>
-      <div style="margin-top:6px">${line('<span data-live="prayer"></span>', '<span data-live="prayerin"></span>', 'prayer', 'hot')}
-      ${line('Fokus hari ini', `${mins} menit`, 'pomo')}
-      ${line('Kegiatan SKP dicatat', S.logs.filter(l => dayKey(l.at) === key).length, 'skp')}
-      ${line('Tugas selesai', S.todos.filter(t => t.done && dayKey(t.done) === key).length, 'todo')}</div></div>
-      <div><h3>Perlu dikerjakan</h3><div class="list">${due.map(todoRow).join('') || empty('Tidak ada tugas untuk hari ini.')}
-      ${rem.length ? `<h3 style="margin:12px 0 2px">Pengingat hari ini</h3>${rem.map(r => line(esc(r.text), hm(r.at), 'reminder')).join('')}` : ''}</div></div></div>`;
+    const next = dayKey(L.addDays(now, 1));
+    // Hari ini juga memuat yang terlewat dan tugas tanpa tanggal.
+    const due = S.todos.filter(t => t.due === key || (!t.done && (!t.due || t.due < key)));
+    return `<div class="row"><div class="big" style="font-size:32px" data-live="time"></div><div class="grow"><b>${greet}</b><div class="dim">${fmtLong(now)}</div></div>
+      <button class="btn" data-act="tab" data-id="prayer"><span data-live="prayer"></span><span class="hot" data-live="prayerin"></span></button></div>
+      <div class="cols" style="grid-template-columns:1fr 1fr">${agenda('Hari ini', key, due)}${agenda('Besok', next, S.todos.filter(t => t.due === next))}</div>`;
   },
   skp() {
     const today = dayKey(Date.now()), day = ui.skpDay || today, logs = S.logs.filter(l => dayKey(l.at) === day);
     return `<div class="row">${act('skp-move', -1, 'left', 'Hari sebelumnya')}<h2>${fmtLong(L.fromKey(day))}</h2>${day < today ? act('skp-move', 1, 'right', 'Hari berikutnya') : ''}
       <span class="grow"></span>${day === today ? '' : `<button class="btn" data-act="skp-day" data-id="${today}">Hari ini</button>`}</div>
       <form class="row" data-form="log"><input type="hidden" name="day" value="${day}"><input class="grow" name="note" placeholder="${day === today ? 'Kegiatan hari ini' : 'Kegiatan pada hari itu'}" required autofocus><button class="btn main">Catat</button></form>
-      <div class="list">${logs.map(l => `<div class="item"><input class="t" value="${esc(l.note)}" data-edit="logs.${l.id}.note" aria-label="Kegiatan">${act('del-logs', l.id, 'del', 'Hapus')}</div>`).join('') || empty('Belum ada kegiatan yang dicatat.')}</div>`;
+      <div class="list">${logs.map(l => `<div class="item"><input class="t" value="${esc(l.note)}" data-edit="logs.${l.id}.note" aria-label="Kegiatan">${act('del-logs', l.id, 'del', 'Hapus')}</div>`).join('') || empty('Belum ada kegiatan. Yang Anda centang di Hari ini muncul di sini.')}</div>`;
   },
   todo() {
     const open = S.todos.filter(t => !t.done).length;
-    return `<form class="row" data-form="todo"><input class="grow" name="text" placeholder="Tugas baru" required autofocus><input type="date" name="due" aria-label="Tenggat"><button class="btn main">Tambah</button></form>
-      <div class="list">${[...S.todos].sort(byDue).map(todoRow).join('') || empty('Belum ada tugas.')}</div>
+    return `<form class="row" data-form="todo"><input class="grow" name="text" placeholder="Tugas baru" required autofocus><input type="date" name="due" aria-label="Tanggal">${timeField.replace(' data-first', '')}<button class="btn main">Tambah</button></form>
+      <div class="list">${[...S.todos].sort(byDue).map(t => todoRow(t)).join('') || empty('Belum ada tugas.')}</div>
       <div class="row dim"><span class="grow">${open} belum selesai</span></div>`;
-  },
-  reminder() {
-    const rep = { none: 'Sekali', daily: 'Harian', workday: 'Hari kerja', weekly: 'Mingguan' };
-    const list = S.reminders.filter(r => !r.done).sort((a, b) => a.at - b.at);
-    return `<form class="row" data-form="reminder"><input class="grow" name="text" placeholder="Ingatkan saya untuk…" required autofocus>
-      <input type="datetime-local" name="at" value="${local(Date.now() + 60 * MIN)}" required aria-label="Waktu">
-      <select name="repeat" aria-label="Pengulangan">${Object.entries(rep).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select><button class="btn main">Tambah</button></form>
-      <div class="list">${list.map(r => `<div class="item"><span class="num hot" style="width:104px">${fmtWhen(r.at)}</span><input class="t" value="${esc(r.text)}" data-edit="reminders.${r.id}.text" aria-label="Pengingat">
-      <span class="dim">${rep[r.repeat]}</span>${act('del-reminders', r.id, 'del', 'Hapus')}</div>`).join('') || empty('Tidak ada pengingat aktif.')}</div>`;
   },
   notes() {
     const list = [...S.notes].sort((a, b) => b.updated - a.updated);
@@ -510,13 +502,11 @@ const VIEWS = {
   calendar() {
     const today = dayKey(Date.now()), sel = ui.day || today, m = ui.month || (() => { const d = L.fromKey(sel); return new Date(d.getFullYear(), d.getMonth(), 1); })();
     const start = L.weekStart(m), days = Array.from({ length: 42 }, (_, i) => L.addDays(start, i));
-    const busy = new Set([...S.todos.filter(t => t.due && !t.done).map(t => t.due), ...S.reminders.filter(r => !r.done).map(r => dayKey(r.at))]);
-    const todos = S.todos.filter(t => t.due === sel).sort(byDue), rem = S.reminders.filter(r => !r.done && dayKey(r.at) === sel);
+    const busy = new Set(S.todos.filter(t => t.due && !t.done).map(t => t.due));
     return `<div class="cols" style="grid-template-columns:310px 1fr"><div><div class="row">${act('month', -1, 'left', 'Bulan sebelumnya')}<h2 class="grow" style="text-align:center">${fmtMonth(m)}</h2>${act('month', 1, 'right', 'Bulan berikutnya')}</div>
       <div class="cal"><h3>Sen</h3><h3>Sel</h3><h3>Rab</h3><h3>Kam</h3><h3>Jum</h3><h3>Sab</h3><h3>Min</h3>
       ${days.map(d => { const k = dayKey(d); return `<button data-act="day" data-id="${k}" class="${d.getMonth() !== m.getMonth() ? 'out' : ''} ${k === today ? 'today' : ''} ${k === sel ? 'sel' : ''} ${busy.has(k) ? 'has' : ''}">${d.getDate()}</button>`; }).join('')}</div></div>
-      <div><h2>${fmtLong(L.fromKey(sel))}</h2><form class="row" data-form="todo"><input type="hidden" name="due" value="${sel}"><input class="grow" name="text" placeholder="Tugas pada tanggal ini" required><button class="btn main">Tambah</button></form>
-      <div class="list">${rem.map(r => line(esc(r.text), hm(r.at), 'reminder', 'hot')).join('')}${todos.map(todoRow).join('')}${rem.length + todos.length ? '' : empty('Tidak ada agenda.')}</div></div></div>`;
+      ${agenda(sel === today ? 'Hari ini' : 'Agenda', sel, S.todos.filter(t => t.due === sel))}</div>`;
   },
   prayer() {
     const now = Date.now(), p = place(), times = L.prayerTimes(now, p, S.set.prayer.fix), next = L.nextPrayer(now, p, S.set.prayer.fix);
@@ -589,14 +579,14 @@ const refresh = () => { if (typing()) setTimeout(refresh, 1500); else render(); 
 
 function render(focus = false) {
   if (mode !== 'open') return;
-  const view = $('#view'), scroll = view.querySelector('.list')?.scrollTop || 0, same = view.dataset.tab === tab;
+  const view = $('#view'), scroll = [...view.querySelectorAll('.list')].map(l => l.scrollTop), same = view.dataset.tab === tab;
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.id === groupOf(tab)?.[0]));
   $('.tip.right').classList.toggle('on', tab === 'settings');
   $('.tip.left').classList.toggle('on', pinned);
   $('.tip.left').setAttribute('aria-pressed', pinned);
   const a = alerts[0];
   view.innerHTML = (a ? `<div class="row"><b class="hot">${esc(a.title)}</b><span class="dim grow">${esc(a.text)}</span>${alertButtons(a)}</div>` : '') + subTabs() + VIEWS[tab]();
-  if (same) { const l = view.querySelector('.list'); if (l) l.scrollTop = scroll; }
+  if (same) view.querySelectorAll('.list').forEach((l, i) => { l.scrollTop = scroll[i] || 0; });
   else { view.dataset.tab = tab; view.style.animation = 'none'; view.offsetWidth; view.style.animation = ''; }
   if (focus) view.querySelector('[autofocus]')?.focus();
   live(Date.now());
@@ -604,6 +594,14 @@ function render(focus = false) {
 
 // ---------- Aksi ----------
 const find = (list, id) => S[list].find(x => x.id === id);
+// Kegiatan yang dicentang masuk ke SKP Harian; batal centang mengeluarkannya lagi.
+function logDone(t) {
+  S.logs = S.logs.filter(l => l.todo !== t.id);
+  if (!t.done) return;
+  // Kegiatan berjam yang baru dicentang esoknya tetap dicatat pada harinya.
+  const today = dayKey(t.done), day = t.time && t.due < today ? t.due : today;
+  S.logs.push({ id: uid(), todo: t.id, note: t.text, at: L.fromKey(day).getTime() + 12 * 60 * MIN });
+}
 const ACTIONS = {
   group(id) {
     const tabs = GROUPS.find(x => x[0] === id)[2], last = S.last[id];
@@ -637,7 +635,7 @@ const ACTIONS = {
   'tray-reveal'(id) { native('reveal', find('tray', id).path); if (!pinned) close(); },
   'tray-copy'() { native('copyfiles', S.tray.map(x => x.path).join(SEP)); },
   'tray-clear'() { S.tray = []; save(); render(); },
-  'todo-done'(id) { const t = find('todos', id); t.done = t.done ? null : Date.now(); if (t.done) cheer(); save(); render(); },
+  'todo-done'(id) { const t = find('todos', id); t.done = t.done ? null : Date.now(); if (t.done) cheer(); logDone(t); save(); render(); },
   'todo-star'(id) { const t = find('todos', id); t.star = !t.star; save(); render(); },
   'skp-move'(n) { ui.skpDay = dayKey(L.addDays(L.fromKey(ui.skpDay || dayKey(Date.now())), +n)); ACTIONS['skp-day'](ui.skpDay); },
   'skp-day'(key) { ACTIONS.tab('skp'); ui.skpDay = key === dayKey(Date.now()) ? null : key; render(true); },
@@ -647,12 +645,10 @@ const ACTIONS = {
   day(k) { ui.day = k; ui.month = null; render(); },
   week(n) { ui.week += +n; ui.copied = false; render(); },
   copy() {
-    const days = L.weekLogs(S.logs, L.addDays(Date.now(), ui.week * 7)), box = document.createElement('textarea');
-    box.value = [`Rekap kegiatan ${range(days)}`, ...days.filter(d => d.logs.length).flatMap(d => ['', fmtLong(L.fromKey(d.key)), ...d.logs.map(l => `- ${l.note}`)])].join('\n');
-    document.body.append(box);
-    box.select();
-    ui.copied = document.execCommand('copy');
-    box.remove();
+    const days = L.weekLogs(S.logs, L.addDays(Date.now(), ui.week * 7));
+    const text = [`Rekap kegiatan ${range(days)}`, ...days.filter(d => d.logs.length).flatMap(d => ['', fmtLong(L.fromKey(d.key)), ...d.logs.map(l => `- ${l.note}`)])].join('\n');
+    native('copy', text);
+    ui.copied = true;
     render();
   },
   'pomo-toggle'() {
@@ -678,8 +674,13 @@ function addLink(kind, target, name) {
   if (!S.links.some(x => x.target === target)) S.links.push({ id: uid(), kind, target, name, hits: 0 });
 }
 const FORMS = {
-  todo: f => S.todos.push({ id: uid(), text: f.text, due: f.due, star: false, done: null, created: Date.now() }),
-  reminder: f => S.reminders.push({ id: uid(), text: f.text, at: new Date(f.at).getTime(), repeat: f.repeat, done: null }),
+  todo(f) {
+    const time = L.parseTime(f.time);
+    // Jam tanpa tanggal berarti hari ini.
+    const t = { id: uid(), text: f.text, due: f.due || (time ? dayKey(Date.now()) : ''), time, star: false, done: null, created: Date.now() };
+    setRing(t);
+    S.todos.push(t);
+  },
   link(f) {
     const url = L.webUrl(f.url);
     ui.linkError = !url;
@@ -700,9 +701,12 @@ document.addEventListener('submit', e => {
   const f = Object.fromEntries([...new FormData(e.target)].map(([k, v]) => [k, v.trim()]));
   const first = e.target.querySelector('input:required:not([type=date],[type=number])');
   if (first && !f[first.name]) return first.focus();
+  if (f.time && !L.parseTime(f.time)) return e.target.elements.time.select();
+  const at = [...document.forms].indexOf(e.target);
   FORMS[e.target.dataset.form](f);
   save(); render();
-  $(`form[data-form=${e.target.dataset.form}] input:required:not([type=date],[type=number])`)?.focus();
+  const again = document.forms[at];
+  (again?.querySelector('[data-first]') || again?.querySelector('input:required:not([type=date],[type=number])'))?.focus();
   tick();
 });
 document.addEventListener('input', e => {
@@ -714,7 +718,11 @@ document.addEventListener('change', e => {
   const el = e.target, d = el.dataset;
   if (d.edit) {
     const [list, id, key] = d.edit.split('.'), v = el.value.trim(), row = find(list, id);
-    if (v) row[key] = v; else el.value = row[key];
+    if (key === 'time') {
+      const time = L.parseTime(v);
+      if (time || !v) { row.time = time; setRing(row); }
+      el.value = row.time || '';
+    } else if (v) row[key] = v; else el.value = row[key];
     return save();
   }
   if ('findkind' in d) { Q.kind = el.value; ask(); return $('#find').focus(); }
@@ -801,7 +809,7 @@ const ON = {
   volume: b => onVolume(b, false),
   volumehud: b => onVolume(b, true),
   clips: b => { C = L.parseClips(b); if (mode === 'open' && tab === 'clips') render(); },
-  copyfail: () => { ui.clipNote = 'Gagal menyalin, coba lagi'; render(); },
+  copyfail: () => { ui.copied = false; ui.clipNote = 'Gagal menyalin, coba lagi'; render(); },
   dropped(b) { addFiles(b.split(SEP)); if (mode !== 'open' || tab !== 'tray') open('tray'); else render(); },
   copiedfiles(b) { ui.trayNote = b ? `Gagal menyalin: ${esc(b)}` : 'Berkas tersalin, tinggal tempel'; render(); },
   dropfail(b) { ui.trayNote = `Berkas gagal diterima: ${esc(b)}`; render(); },
@@ -826,6 +834,11 @@ const ON = {
   data(b) {
     let got = {};
     if (b) try { got = JSON.parse(b); } catch { native('corrupt'); }
+    // Versi lama menyimpan pengingat terpisah dari tugas.
+    for (const r of (got.reminders || []).filter(r => !r.done)) {
+      (got.todos ||= []).push({ id: r.id, text: r.text, due: dayKey(r.at), time: hm(r.at), star: false, done: null, created: r.at, ring: r.at });
+    }
+    delete got.reminders;
     S = merge(fresh(), got);
     native('clipwatch', S.set.clip ? '1' : '0');
     native('hidefull', S.set.hideFull ? '1' : '0');

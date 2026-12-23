@@ -34,12 +34,10 @@ test('pemberitahuan shalat tepat sekali, termasuk pengingat awal', () => {
   assert.ok(!seen.some(a => a.name === 'Ashar'));
 });
 
-test('pengulangan pengingat melewati akhir pekan dan yang terlewat', () => {
-  const fri = at(2026, 12, 25, 8);
-  assert.equal(L.nextRepeat(fri, 'workday', fri), at(2026, 12, 28, 8));
-  assert.equal(L.nextRepeat(fri, 'daily', at(2026, 12, 30, 9)), at(2026, 12, 31, 8));
-  assert.equal(L.nextRepeat(fri, 'weekly', fri), at(2027, 1, 1, 8));
-  assert.equal(L.nextRepeat(fri, 'none', fri), null);
+test('jam boleh diketik singkat', () => {
+  const ok = { 8: '08:00', '08': '08:00', '8.30': '08:30', '830': '08:30', '08:30': '08:30', '1430': '14:30', ' 23.59 ': '23:59', 0: '00:00' };
+  for (const k in ok) assert.equal(L.parseTime(k), ok[k], k);
+  for (const bad of ['', '24', '8.60', '25:00', 'pagi', '8-9', undefined]) assert.equal(L.parseTime(bad), '', String(bad));
 });
 
 test('minggu dimulai Senin', () => {

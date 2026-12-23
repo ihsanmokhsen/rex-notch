@@ -77,13 +77,11 @@ const Logic = (() => {
     return out.filter((a, i) => out.findIndex(b => b.name === a.name && b.at === a.at && b.early === a.early) === i);
   }
 
-  // ---------- Pengingat ----------
-  function nextRepeat(at, repeat, now) {
-    if (repeat === 'none') return null;
-    let d = new Date(at);
-    do d = addDays(d, repeat === 'weekly' ? 7 : 1);
-    while (d <= now || (repeat === 'workday' && (d.getDay() === 0 || d.getDay() === 6)));
-    return d.getTime();
+  // ---------- Kegiatan ----------
+  // "8", "8.30", "08:30", "1430" -> "08:30"; kosong atau bukan jam -> "".
+  function parseTime(text = '') {
+    const m = /^([01]?\d|2[0-3])(?:[.:]?([0-5]\d))?$/.exec(text.trim());
+    return m ? `${pad(m[1])}:${m[2] || '00'}` : '';
   }
 
   // ---------- Pintasan ----------
@@ -142,6 +140,6 @@ const Logic = (() => {
     });
   }
 
-  return { MIN, DAY, PRAYERS, pad, dayKey, fromKey, addDays, weekStart, prayerTimes, nextPrayer, clockAt, prayerAlerts, nextRepeat, nextPhase, weekLogs, webUrl, byHits, parseClips, clipKind, parseFound, baseName, fileSize };
+  return { MIN, DAY, PRAYERS, pad, dayKey, fromKey, addDays, weekStart, prayerTimes, nextPrayer, clockAt, prayerAlerts, parseTime, nextPhase, weekLogs, webUrl, byHits, parseClips, clipKind, parseFound, baseName, fileSize };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;

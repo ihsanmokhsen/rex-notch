@@ -96,7 +96,8 @@ input[type=checkbox]{accent-color:var(--sage);width:16px;height:16px;flex:none}
 .list{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
 .item{display:flex;align-items:center;gap:8px;min-height:36px;padding:2px 4px;border-bottom:1px solid var(--line)}
 .item input.t{flex:1;background:none;padding:0 4px;text-overflow:ellipsis} .item input.t:hover{border-color:var(--line)}
-.item.done input.t{text-decoration:line-through;color:var(--dim)}
+input.tm:not([type=checkbox]){width:56px;text-align:center;font-variant-numeric:tabular-nums} .item input.tm:not([type=checkbox]){width:48px;padding:0;background:none;color:var(--gold)} .item input.tm:hover{border-color:var(--line)}
+.item.done input.tm:not([type=checkbox]){color:var(--dim)} .item.done input.t{text-decoration:line-through;color:var(--dim)}
 .empty{color:var(--dim);padding:26px 8px;text-align:center}
 .card,#view>.list,.cols>*{background:#ffffff0e;border-radius:18px;padding:12px 14px}
 #view>.list{padding:6px 12px}
@@ -112,7 +113,7 @@ button.line{border-width:0 0 1px;background:none;width:100%} button.line:hover{b
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
 .cal button{height:28px;border:0;border-radius:9px;background:none;position:relative;font-variant-numeric:tabular-nums} .cal button:hover{background:var(--fill)}
 .cal .out{color:#6f7b87} .cal .today{color:var(--sage);font-weight:700} .cal .sel{background:#ffffff21}
-.cal .has::after{content:"";position:absolute;left:50%;bottom:4px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--gold)}
+.cal .has::after{content:"";position:absolute;left:50%;bottom:1px;width:4px;height:4px;margin-left:-2px;border-radius:50%;background:var(--gold)}
 textarea{flex:1;height:auto;padding:4px 2px;background:none!important;outline:0!important;resize:none;line-height:1.5}
 .links{display:grid;gap:4px}
 .link{display:flex;align-items:center;border-radius:12px} .link:hover{background:var(--fill)}
