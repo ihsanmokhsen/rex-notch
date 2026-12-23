@@ -1,6 +1,6 @@
 //! Volume perangkat suara utama. Windows memanggil balik saat berubah.
 
-use windows::core::{implement, Result, GUID, PCWSTR};
+use windows::core::{implement, Result, PCWSTR};
 use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::Media::Audio::Endpoints::*;
 use windows::Win32::Media::Audio::*;
@@ -87,24 +87,5 @@ impl Volume {
     pub fn get(&self) -> Option<(f32, bool)> {
         let e = self.endpoint.as_ref()?;
         unsafe { Some((e.GetMasterVolumeLevelScalar().ok()?, e.GetMute().ok()?.as_bool())) }
-    }
-
-    pub fn set(&self, level: f32) {
-        if let Some(e) = &self.endpoint {
-            unsafe {
-                let _ = e.SetMasterVolumeLevelScalar(level.clamp(0.0, 1.0), &GUID::zeroed());
-                if level > 0.0 {
-                    let _ = e.SetMute(false, &GUID::zeroed());
-                }
-            }
-        }
-    }
-
-    pub fn toggle_mute(&self) {
-        if let (Some(e), Some((_, muted))) = (&self.endpoint, self.get()) {
-            unsafe {
-                let _ = e.SetMute(!muted, &GUID::zeroed());
-            }
-        }
     }
 }

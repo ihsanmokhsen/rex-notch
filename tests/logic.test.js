@@ -74,16 +74,6 @@ test('pintasan hanya menerima alamat web dan diurutkan dari yang tersering', () 
   assert.equal(s.map(x => x.name).join(''), 'cab');
 });
 
-test('pesan musik dibaca dan posisinya berjalan hanya saat diputar', () => {
-  const msg = p => [p, 'Judul', 'Artis', 'SpotifyAB.SpotifyMusic_x!Spotify', 1000, 5000, 100000, 1, 1, 0].join('\x1f');
-  const m = L.parseMedia(msg(1));
-  assert.equal(m.app, 'Spotify');
-  assert.equal(L.position(m, 102000), 3000);
-  assert.equal(L.position(m, 999999), 5000);
-  assert.equal(L.position(L.parseMedia(msg(0)), 102000), 1000);
-  assert.equal(L.parseMedia(''), null);
-});
-
 test('clipboard dibaca utuh dan jenisnya dikenali', () => {
   assert.deepEqual(L.parseClips('5\x1fa\nb\x1e4\x1fc'), [{ at: 5, text: 'a\nb' }, { at: 4, text: 'c' }]);
   assert.deepEqual(L.parseClips(''), []);

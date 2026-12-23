@@ -104,19 +104,6 @@ const Logic = (() => {
   }
   const byHits = (a, b) => b.hits - a.hits || a.name.localeCompare(b.name);
 
-  // ---------- Musik ----------
-  // Pesan dari src/media.rs, kolom dipisah \x1f.
-  function parseMedia(text) {
-    if (!text) return null;
-    const [playing, title, artist, app, pos, dur, at, prev, next, seek] = text.split('\x1f');
-    return { playing: playing === '1', title, artist, app: appName(app), pos: +pos, dur: +dur, at: +at, prev: prev === '1', next: next === '1', seek: seek === '1' };
-  }
-  const position = (m, now) => Math.min(m.dur, m.playing && m.at ? m.pos + Math.max(0, now - m.at) : m.pos);
-  const APPS = { msedge: 'Microsoft Edge', chrome: 'Chrome', firefox: 'Firefox', '308046b0af4a39cb': 'Firefox', spotify: 'Spotify', 'microsoft.zunemusic': 'Media Player' };
-  function appName(id) {
-    const key = id.toLowerCase(), hit = Object.keys(APPS).find(k => key.includes(k));
-    return hit ? APPS[hit] : id.split('!').pop().replace(/\.exe$/i, '').split('\\').pop();
-  }
 
   // ---------- Clipboard dan Tray ----------
   // Pesan dari src/clip.rs: butir dipisah \x1e, waktu dan teks dipisah \x1f.
@@ -165,6 +152,6 @@ const Logic = (() => {
     return { days, todos, logs, total: { todos: sum('todos'), focus: sum('focus'), logs: sum('logs'), reminders: sum('reminders') } };
   }
 
-  return { MIN, DAY, PRAYERS, pad, dayKey, fromKey, addDays, weekStart, prayerTimes, nextPrayer, clockAt, prayerAlerts, nextRepeat, skpProgress, nextPhase, weekRecap, webUrl, byHits, parseMedia, position, parseClips, clipKind, parseFound, baseName, fileSize };
+  return { MIN, DAY, PRAYERS, pad, dayKey, fromKey, addDays, weekStart, prayerTimes, nextPrayer, clockAt, prayerAlerts, nextRepeat, skpProgress, nextPhase, weekRecap, webUrl, byHits, parseClips, clipKind, parseFound, baseName, fileSize };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;

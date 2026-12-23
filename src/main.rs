@@ -15,14 +15,12 @@ mod files;
 mod finder;
 mod gaze;
 mod index;
-mod media;
 mod volume;
 
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicIsize, Ordering};
-use std::sync::mpsc::Sender;
 
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::core::{w, Interface, Result, BOOL, HSTRING, PCWSTR, PWSTR};
@@ -134,10 +132,6 @@ struct App {
     poll: u32,
     /// Jendela terakhir yang aktif sebelum island, untuk mengembalikan fokus.
     previous: HWND,
-    media_tx: Option<Sender<media::Cmd>>,
-    /// Pesan terakhir, untuk halaman yang baru dibuka.
-    media: String,
-    art: String,
     volume: Option<volume::Volume>,
     sleepy: bool,
     finder: Option<finder::Finder>,
@@ -555,7 +549,7 @@ fn tray_menu(hwnd: HWND) {
     }
 }
 
-// ---------- Musik, volume, dan rasa kantuk ----------
+// ---------- Volume dan rasa kantuk ----------
 
 fn post_main(msg: u32, wp: usize, lp: isize) -> bool {
     let hwnd = HWND(MAIN.load(Ordering::Relaxed) as *mut c_void);
@@ -572,7 +566,6 @@ fn post_text(cmd: &'static str, body: String) {
 }
 
 fn start_sound() {
-    let tx = media::start(post_text);
     let volume = volume::Volume::new(
         |_, _| {
             post_main(WM_VOLUME, 0, 0);
@@ -581,10 +574,7 @@ fn start_sound() {
             post_main(WM_VOLUME, 1, 0);
         },
     );
-    app(|a| {
-        a.media_tx = Some(tx);
-        a.volume = volume.ok();
-    });
+    app(|a| a.volume = volume.ok());
 }
 
 fn volume_text() -> String {
@@ -592,21 +582,6 @@ fn volume_text() -> String {
         Some((level, muted)) => format!("{},{}", (level * 100.0).round(), muted as u8),
         None => String::new(),
     }
-}
-
-fn media_command(body: &str) {
-    let (name, arg) = body.split_once(' ').unwrap_or((body, ""));
-    let cmd = match name {
-        "toggle" => media::Cmd::Toggle,
-        "next" => media::Cmd::Next,
-        "prev" => media::Cmd::Prev,
-        "seek" => match arg.parse() {
-            Ok(ms) => media::Cmd::Seek(ms),
-            Err(_) => return,
-        },
-        _ => return,
-    };
-    app(|a| a.media_tx.as_ref().map(|tx| tx.send(cmd)));
 }
 
 fn check_sleepy() {
@@ -678,9 +653,6 @@ fn on_message(hwnd: HWND, text: &str) {
             let leader = app(|a| a.views.first().is_some_and(|v| v.hwnd == hwnd));
             send(hwnd, "leader", if leader { "1" } else { "0" });
             send(hwnd, "autostart", if autostart_on() { "1" } else { "0" });
-            let (media, art) = app(|a| (a.media.clone(), a.art.clone()));
-            send(hwnd, "art", &art);
-            send(hwnd, "media", &media);
             send(hwnd, "volume", &volume_text());
             let state = app(|a| a.finder.as_ref().map(|f| f.state())).unwrap_or_default();
             send(hwnd, "index", &state);
@@ -793,15 +765,6 @@ fn on_message(hwnd: HWND, text: &str) {
             check_fullscreen();
         }
         "launch" => launch(body),
-        "media" => media_command(body),
-        "volume" => {
-            if let Ok(v) = body.parse::<f32>() {
-                app(|a| a.volume.as_ref().map(|x| x.set(v / 100.0)));
-            }
-        }
-        "mute" => {
-            app(|a| a.volume.as_ref().map(|x| x.toggle_mute()));
-        }
         "autostart" => set_autostart(body == "1"),
         "askquit" => quit(),
         "exit" => {
@@ -982,11 +945,6 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
         WM_TEXT => {
             let (cmd, body) = *unsafe { Box::from_raw(lp.0 as *mut (&'static str, String)) };
             send_all(None, cmd, &body);
-            app(|a| match cmd {
-                "art" => a.art = body,
-                "media" => a.media = body,
-                _ => {}
-            });
         }
         WM_DRAG => {
             let (view, body) = *unsafe { Box::from_raw(lp.0 as *mut (HWND, String)) };

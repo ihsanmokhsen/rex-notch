@@ -66,7 +66,6 @@ const SHAPES = {
   idle: notch(138, 20, 6, 9),
   near: notch(150, 24, 7, 11),
   volume: notch(230, 28, 7, 13),
-  track: notch(270, 44, 9, 18),
   alert: notch(390, 72, 10, 21),
   open: notch(580, 318, 12, 27),
 };
@@ -88,13 +87,13 @@ const outline = name => {
 // away: kursor ada di monitor lain, poni digeser keluar layar.
 let away = false, areaName = 'near';
 const sendArea = name => { areaName = name; native('outline', away && mode !== 'open' ? '' : outline(name)); };
-const brief = () => mode === 'idle' || mode === 'volume' || mode === 'track';
+const brief = () => mode === 'idle' || mode === 'volume';
 let mode = 'idle', near = false, over = false, pinned = false, tab = 'today';
 let hoverTimer = 0, leaveTimer = 0, shrinkTimer = 0, blinkTimer = 0;
 const alerts = [];
 
 function setMode(next) {
-  const size = { idle: 0, volume: 1, track: 1, alert: 2, open: 3 }, grow = size[next] >= size[mode];
+  const size = { idle: 0, volume: 1, alert: 2, open: 3 }, grow = size[next] >= size[mode];
   mode = next;
   document.body.dataset.mode = next;
   document.body.classList.remove('blink');
@@ -145,7 +144,7 @@ function close() {
   native('release');
   tick();
 }
-const typing = () => document.activeElement?.matches('input:not([type=checkbox],[type=range]),select,textarea');
+const typing = () => document.activeElement?.matches('input:not([type=checkbox]),select,textarea');
 
 function onCursor([gx, gy, isNear, isOver]) {
   // Poni tertutup sempit: gerakan mata diperkecil supaya tidak menabrak teks.
@@ -188,23 +187,8 @@ function updateMood() {
 function smile() { happyUntil = Date.now() + 2600; updateMood(); setTimeout(updateMood, 2650); }
 function cheer() { smile(); native('relay', 'smile\n'); }
 
-// ---------- Musik dan volume ----------
-let M = null, artUrl = '', V = null, dragging = false;
-const setCover = el => { el.style.backgroundImage = artUrl ? `url(${artUrl})` : ''; };
-function onMedia(b) {
-  const was = M;
-  M = L.parseMedia(b);
-  const fresh = M && M.playing && M.title && (was?.title !== M.title || was?.artist !== M.artist);
-  if (fresh) {
-    setCover($('#track .cover'));
-    $('#track .cover').innerHTML = artUrl ? '' : icon('music');
-    put($('#track b'), M.title);
-    put($('#track p'), M.artist || M.app);
-    showHud('track', 3200);
-  }
-  if (!S) return;
-  if (mode === 'open' && tab === 'music' && !dragging) render(); else live(Date.now());
-}
+// ---------- Volume ----------
+let V = null;
 function onVolume(b, hud) {
   const was = V, [level, muted] = b.split(',').map(Number);
   V = b ? { level, muted: !!muted } : null;
@@ -212,7 +196,6 @@ function onVolume(b, hud) {
   $('#volume i').style.transform = `scaleX(${V.muted ? 0 : V.level / 100})`;
   put($('#volume span'), V.muted ? 'Bisu' : `${V.level}%`);
   if (hud) showHud('volume', 1600);
-  if (mode === 'open' && tab === 'music' && !dragging) render();
 }
 
 // ---------- Clipboard dan Tray ----------
@@ -398,7 +381,6 @@ const fmtDate = F({ day: 'numeric', month: 'short', year: 'numeric' });
 const fmtDow = F({ weekday: 'short' }), fmtMonth = F({ month: 'long', year: 'numeric' });
 const hm = t => { const d = new Date(t); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const ms = v => { const s = Math.ceil(v / 1000); return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`; };
-const clock = v => { const s = Math.floor(v / 1000); return `${Math.floor(s / 60)}:${pad(s % 60)}`; };
 const fmtWhen = t => dayKey(t) === dayKey(Date.now()) ? hm(t) : `${fmtDay(t)}, ${hm(t)}`;
 const until = v => { const m = Math.ceil(v / MIN); return m < 60 ? `${m} menit lagi` : `${Math.floor(m / 60)} jam ${m % 60} menit lagi`; };
 const local = t => `${dayKey(t)}T${hm(t)}`;
@@ -410,29 +392,22 @@ function live(now) {
   const P = S.pomo, next = L.nextPrayer(now, place(), S.set.prayer.fix), right = $('#idleright');
   const soon = next.at - now < 30 * MIN;
   put($('#idleleft'), hm(now));
-  const playing = M?.playing && !soon && !P.running;
-  put(right, playing ? '' : P.running ? ms(pomoLeft()) : soon ? next.name : fmtShort(now));
-  right.className = playing ? 'cover' : soon || P.running ? 'hot' : '';
-  if (playing) setCover(right); else right.style.backgroundImage = '';
+  put(right, P.running ? ms(pomoLeft()) : soon ? next.name : fmtShort(now));
+  right.className = soon || P.running ? 'hot' : '';
   updateMood();
   document.body.classList.toggle('bare', !S.set.idleText);
   if (mode !== 'open') return;
   const text = {
     time: () => hm(now), sec: () => pad(new Date(now).getSeconds()), pomo: () => ms(pomoLeft()),
     prayer: () => `${next.name} ${L.clockAt(next.at, place().tz)}`, prayerin: () => until(next.at - now),
-    mpos: () => clock(M ? L.position(M, now) : 0), mdur: () => clock(M?.dur || 0),
     wib: () => L.clockAt(now, 7), wita: () => L.clockAt(now, 8), wit: () => L.clockAt(now, 9), utc: () => L.clockAt(now, 0),
   };
-  const seek = $('[data-seek]');
-  if (seek && M && !dragging) seek.value = L.position(M, now);
   document.querySelectorAll('[data-live]').forEach(el => put(el, text[el.dataset.live]()));
 }
 
 // ---------- Ikon ----------
 const ICON = {
   folder: 'M3 6h6l2 2h10v11H3z',
-  music: 'M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0', play: 'M8 5v14l11-7z', pause: 'M8 5v14M16 5v14',
-  prev: 'M18 6v12l-9-6zM6 6v12', next: 'M6 6v12l9-6zM18 6v12', vol: 'M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 0 1 0 6', mute: 'M4 10v4h4l5 4V6L8 10zM16 10l4 4M20 10l-4 4',
   tray: 'M4 13l3-8h10l3 8v6H4zM4 13h5a3 3 0 0 0 6 0h5', file: 'M6 3h8l4 4v14H6zM14 3v4h4',
   settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 5v4M9 15v4',
   pin: 'M9 3h6l-1 7 4 3v2H6v-2l4-3zM12 15v6', del: 'M6 6l12 12M18 6 6 18', star: 'M12 4l2.4 5 5.6.7-4 3.9 1 5.4-5-2.7-5 2.7 1-5.4-4-3.9 5.6-.7z',
@@ -449,7 +424,6 @@ const GROUPS = [
   ['skp', 'SKP', [['skp', 'Rencana & realisasi'], ['recap', 'Rekap mingguan']]],
   ['waktu', 'Waktu', [['clock', 'Jam'], ['calendar', 'Kalender'], ['prayer', 'Shalat'], ['pomo', 'Pomodoro']]],
   ['simpanan', 'Simpanan', [['clips', 'Clipboard'], ['tray', 'Tray'], ['links', 'Pintasan']]],
-  ['musik', 'Musik', [['music']]],
 ];
 const groupOf = t => GROUPS.find(([, , tabs]) => tabs.some(([id]) => id === t));
 const subTabs = () => {
@@ -597,15 +571,6 @@ const VIEWS = {
       <div class="cols" style="grid-template-columns:1fr 1fr"><div><h3>Web, tersering di atas</h3><div class="list">${group('web', 'Belum ada web.')}</div></div>
       <div><h3>Folder, tersering di atas</h3><div class="list">${group('folder', 'Belum ada folder.')}</div></div></div>`;
   },
-  music() {
-    const key = (cmd, ic, label, on, cls = '') => `<button class="key ${cls}" data-act="media" data-id="${cmd}" title="${label}" aria-label="${label}" ${on ? '' : 'disabled'}>${icon(ic)}</button>`;
-    const volume = V ? `<div class="row"><button class="x" data-act="mute" title="Bisukan" aria-label="Bisukan">${icon(V.muted ? 'mute' : 'vol')}</button>
-      <input type="range" min="0" max="100" value="${V.muted ? 0 : V.level}" data-volume aria-label="Volume"><span class="num dim" style="width:36px;text-align:right">${V.muted ? 'Bisu' : V.level + '%'}</span></div>` : '';
-    if (!M) return `<div class="card player"><i class="cover">${icon('music')}</i><div><h2>Tidak ada musik</h2><p class="dim">Putar lagu atau video di Spotify, browser, atau aplikasi lain. Kontrolnya muncul di sini.</p>${volume}</div></div>`;
-    return `<div class="card player"><i class="cover" ${artUrl ? `style="background-image:url(${artUrl})"` : ''}>${artUrl ? '' : icon('music')}</i><div><span class="dim">${esc(M.app)}</span><h2>${esc(M.title || 'Tanpa judul')}</h2><p class="dim">${esc(M.artist)}</p>
-      ${M.dur > 0 ? `<div class="row num dim"><span data-live="mpos"></span><input type="range" min="0" max="${M.dur}" step="1000" value="${L.position(M, Date.now())}" data-seek ${M.seek ? '' : 'disabled'} aria-label="Posisi lagu"><span data-live="mdur"></span></div>` : ''}
-      <div class="row keys">${key('prev', 'prev', 'Sebelumnya', M.prev)}${key('toggle', M.playing ? 'pause' : 'play', M.playing ? 'Jeda' : 'Putar', true, 'play')}${key('next', 'next', 'Berikutnya', M.next)}</div>${volume}</div></div>`;
-  },
   clips() {
     const pins = S.clips, texts = new Set(pins.map(p => p.text)), rest = C.filter(x => !texts.has(x.text));
     const card = (x, i, pinned) => { const kind = L.clipKind(x.text), color = kind === 'Warna' && CSS.supports('color', x.text.trim()); return `<div class="clip">
@@ -628,7 +593,7 @@ const VIEWS = {
     const s = S.set, check = (l, k, v) => `<label class="set"><span>${l}</span><input type="checkbox" data-set="${k}" ${v ? 'checked' : ''}></label>`;
     return `<h2>Setelan</h2>${saveError ? `<p class="bad">Data gagal disimpan: ${esc(saveError)}</p>` : ''}<div class="list">
       <label class="set"><span>Buka island saat</span><select data-set="openOn"><option value="hover" ${s.openOn === 'hover' ? 'selected' : ''}>Diarahkan atau diklik</option><option value="click" ${s.openOn === 'click' ? 'selected' : ''}>Diklik saja</option></select></label>
-      ${check('Tampilkan jam dan info saat tertutup', 'idleText', s.idleText)}${check('Sembunyikan saat ada aplikasi layar penuh', 'hideFull', s.hideFull)}${check('Munculkan bar volume dan lagu baru', 'hud', s.hud)}${check('Simpan riwayat clipboard selama aplikasi berjalan', 'clip', s.clip)}${check('Bunyi pengingat', 'sound', s.sound)}
+      ${check('Tampilkan jam dan info saat tertutup', 'idleText', s.idleText)}${check('Sembunyikan saat ada aplikasi layar penuh', 'hideFull', s.hideFull)}${check('Munculkan bar saat volume diubah', 'hud', s.hud)}${check('Simpan riwayat clipboard selama aplikasi berjalan', 'clip', s.clip)}${check('Bunyi pengingat', 'sound', s.sound)}
       <label class="set"><span>Jalankan saat Windows dimulai</span><input type="checkbox" data-autostart ${ui.autostart ? 'checked' : ''}></label>
       <div class="set"><span>Tutup aplikasi</span><button class="btn" data-act="quit">Keluar</button></div></div>`;
   },
@@ -668,8 +633,6 @@ const ACTIONS = {
   pin() { pinned = !pinned; render(); if (!pinned && !over) leaveSoon(); },
   answer,
   quit: () => native('askquit'),
-  media: cmd => native('media', cmd),
-  mute: () => native('mute'),
   launch(id) { const x = find('links', id); x.hits++; save(); native('launch', x.target); if (!pinned) close(); },
   'pick-folder': () => native('pick', 'folder'),
   'clip-copy'(id) {
@@ -762,11 +725,7 @@ document.addEventListener('submit', e => {
   $(`form[data-form=${e.target.dataset.form}] input:required:not([type=date],[type=number])`)?.focus();
   tick();
 });
-// Selama penggeser ditarik, panel tidak digambar ulang di bawah jari pengguna.
-document.addEventListener('pointerdown', e => { dragging = e.target.matches('input[type=range]'); });
-document.addEventListener('pointerup', () => { dragging = false; });
 document.addEventListener('input', e => {
-  if ('volume' in e.target.dataset) native('volume', e.target.value);
   if ('find' in e.target.dataset) { Q.text = e.target.value; return ask(); }
   const id = e.target.dataset.note;
   if (id) { Object.assign(find('notes', id), { text: e.target.value, updated: Date.now() }); save(250); }
@@ -779,13 +738,12 @@ document.addEventListener('change', e => {
     return save();
   }
   if ('findkind' in d) { Q.kind = el.value; ask(); return $('#find').focus(); }
-  if ('seek' in d) return native('media', `seek ${Math.round(el.value)}`);
   if ('pomotask' in d) { S.pomo.task = el.value; return save(); }
   if ('autostart' in d) return native('autostart', el.checked ? '1' : '0');
   if (!d.set) return;
   const keys = d.set.split('.'), key = keys.pop(), at = keys.reduce((o, k) => o[k], S.set);
   let v = el.type === 'checkbox' ? el.checked : el.value;
-  if (el.type === 'number' || el.type === 'range') {
+  if (el.type === 'number') {
     if (el.value === '' || !el.checkValidity()) { el.value = at[key]; return; }
     v = +v;
   }
@@ -860,8 +818,6 @@ const ON = {
   away: onAway,
   smile,
   sleepy: b => { sleepy = b === '1'; updateMood(); },
-  art: b => { artUrl = b; },
-  media: onMedia,
   volume: b => onVolume(b, false),
   volumehud: b => onVolume(b, true),
   clips: b => { C = L.parseClips(b); if (mode === 'open' && tab === 'clips') render(); },

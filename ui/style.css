@@ -34,18 +34,12 @@ body:not([data-mode=idle]) #idle,body.bare #idle{opacity:0;transition-delay:0s}
 #alertbtns{display:flex;flex-direction:column;gap:6px}
 body[data-mode=alert] #alert{opacity:1;visibility:visible;transition:opacity .2s .18s}
 
-/* Pemberitahuan singkat: bar volume dan lagu baru */
-#volume,#track{position:absolute;opacity:0;transition:opacity .1s;pointer-events:none;display:flex;align-items:center;gap:9px}
+/* Pemberitahuan singkat: bar volume */
+#volume{position:absolute;opacity:0;transition:opacity .1s;pointer-events:none;display:flex;align-items:center;gap:9px}
 #volume{left:410px;top:0;width:172px;height:28px;font-size:10.5px;font-weight:600;font-variant-numeric:tabular-nums}
 #volume .bar{flex:1} #volume .bar i{background:#fff;width:100%;transform-origin:left;transition:transform .12s ease-out} #volume span{width:28px;text-align:right}
-#track{left:364px;top:0;width:204px;height:44px;font-size:11px;line-height:1.3} #track>div{min-width:0;flex:1}
-#track b,#track p{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} #track p{color:var(--dim)}
-#track .cover{width:28px;height:28px;border-radius:7px}
-body[data-mode=volume] #volume,body[data-mode=track] #track{opacity:1;transition:opacity .18s .12s}
+body[data-mode=volume] #volume{opacity:1;transition:opacity .18s .12s}
 body[data-mode=volume] #eyes{transform:translate(389px,14px) scale(.66)}
-body[data-mode=track] #eyes{transform:translate(586px,22px) scale(.72)}
-.cover{background:#ffffff1f center/cover no-repeat;flex:none;display:grid;place-items:center;color:var(--dim)}
-#idleright.cover{width:14px;height:14px;border-radius:4px;background-color:#ffffff30}
 
 /* Poni hanya tampil di monitor tempat kursor berada */
 body{transition:transform .2s ease-out} body.away{transform:translateY(-60px)}
@@ -55,12 +49,6 @@ body{transition:transform .2s ease-out} body.away{transform:translateY(-60px)}
 #lids[data-mood=happy] i{height:6px;background:none;border-top-width:2.6px;border-radius:50% 50% 0 0/100% 100% 0 0}
 #lids[data-mood=sleepy] i{transform:scaleY(.22);opacity:.75}
 #lids[data-mood=focus] i{transform:scaleY(.62)}
-
-/* Panel musik */
-.player{display:flex;gap:22px;flex:1;align-items:center} .player .cover{width:216px;height:216px;border-radius:20px} .player .cover .ic{width:54px;height:54px}
-.player>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px} .player h2{font-size:22px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.player input[type=range]{accent-color:#fff;flex:1;min-width:0} .player .keys{justify-content:center;gap:14px;margin:6px 0}
-.key{width:42px;height:42px;border:0;border-radius:50%;background:none;display:grid;place-items:center} .key:hover{background:var(--fill)} .key:disabled{opacity:.3} .key.play{width:52px;height:52px;background:#fff;color:#000} .key.play:hover{background:#dcdee3}
 
 /* Panel clipboard dan tray */
 .clips{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:4px 0}
@@ -100,12 +88,11 @@ h2{font-size:16px;font-weight:600} h3{font-size:13px;font-weight:600;color:var(-
 .btn.main{background:#fff;border-color:transparent;color:#101114;font-weight:600} .btn.main:hover{background:#dcdee3}
 .x{border:0;background:none;color:var(--dim);width:26px;height:26px;border-radius:8px;display:grid;place-items:center;flex:none}
 .x:hover{background:var(--fill);color:var(--fg)} .x .ic{width:15px;height:15px} .x.on{color:var(--gold)}
-input:not([type=checkbox],[type=range]),select,textarea{background:#ffffff12;border:1px solid transparent;border-radius:10px;height:30px;padding:0 9px;min-width:0;user-select:text;outline-offset:0}
+input:not([type=checkbox]),select,textarea{background:#ffffff12;border:1px solid transparent;border-radius:10px;height:30px;padding:0 9px;min-width:0;user-select:text;outline-offset:0}
 select option{background:#1b1c20}
 input::placeholder,textarea::placeholder{color:#8793a0}
 input[type=number]{width:64px}
 input[type=checkbox]{accent-color:var(--sage);width:16px;height:16px;flex:none}
-input[type=range]{accent-color:var(--sage)}
 .list{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
 .item{display:flex;align-items:center;gap:8px;min-height:36px;padding:2px 4px;border-bottom:1px solid var(--line)}
 .item input.t{flex:1;background:none;padding:0 4px;text-overflow:ellipsis} .item input.t:hover{border-color:var(--line)}
