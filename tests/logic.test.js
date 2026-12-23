@@ -47,23 +47,18 @@ test('minggu dimulai Senin', () => {
   assert.equal(L.dayKey(L.weekStart(at(2026, 12, 21))), '2026-12-21');
 });
 
-test('progres SKP dan fase pomodoro', () => {
-  const logs = [{ skp: 'a', qty: 3 }, { skp: 'a', qty: 2 }, { skp: 'b', qty: 9 }];
-  assert.deepEqual(L.skpProgress({ id: 'a', target: 20 }, logs), { done: 5, pct: 25 });
-  assert.equal(L.skpProgress({ id: 'b', target: 4 }, logs).pct, 100);
+test('fase pomodoro', () => {
   assert.equal(L.nextPhase('focus', 3, 4), 'short');
   assert.equal(L.nextPhase('focus', 4, 4), 'long');
   assert.equal(L.nextPhase('long', 4, 4), 'focus');
 });
 
-test('rekap hanya menghitung minggu yang dipilih', () => {
-  const s = {
-    todos: [{ done: at(2026, 12, 23, 9) }, { done: at(2026, 12, 20, 9) }, { done: null }],
-    logs: [{ at: at(2026, 12, 21) }], focus: [{ at: at(2026, 12, 27, 23, 59), min: 25 }], reminded: [],
-  };
-  const r = L.weekRecap(s, at(2026, 12, 23));
-  assert.deepEqual(r.total, { todos: 1, focus: 25, logs: 1, reminders: 0 });
-  assert.equal(r.days[6].focus, 25);
+test('rekap mingguan mengelompokkan kegiatan per hari', () => {
+  const log = (note, ...d) => ({ note, at: at(...d) });
+  const logs = [log('b', 2026, 12, 23, 9), log('a', 2026, 12, 21), log('c', 2026, 12, 27, 23, 59), log('d', 2026, 12, 23, 8), log('lama', 2026, 12, 20, 9)];
+  const days = L.weekLogs(logs, at(2026, 12, 23));
+  assert.equal(days.map(d => d.logs.map(l => l.note).join('')).join(), 'a,,bd,,,,c');
+  assert.equal(days[0].key, '2026-12-21');
 });
 
 test('pintasan hanya menerima alamat web dan diurutkan dari yang tersering', () => {

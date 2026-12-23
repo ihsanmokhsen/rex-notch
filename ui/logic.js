@@ -86,12 +86,6 @@ const Logic = (() => {
     return d.getTime();
   }
 
-  // ---------- SKP ----------
-  function skpProgress(item, logs) {
-    const done = logs.filter(l => l.skp === item.id).reduce((s, l) => s + l.qty, 0);
-    return { done, pct: item.target > 0 ? Math.min(100, Math.round(done / item.target * 100)) : 0 };
-  }
-
   // ---------- Pintasan ----------
   // Alamat ketikan pengguna -> URL http(s), atau null kalau bukan alamat web.
   function webUrl(text) {
@@ -139,19 +133,15 @@ const Logic = (() => {
   }
 
   // ---------- Rekap ----------
-  function weekRecap(state, t) {
+  // Kegiatan harian SKP selama seminggu (Senin sampai Minggu) yang memuat t.
+  function weekLogs(logs, t) {
     const start = weekStart(t);
-    const days = Array.from({ length: 7 }, (_, i) => ({ key: dayKey(addDays(start, i)), todos: 0, focus: 0, logs: 0, reminders: 0 }));
-    const by = Object.fromEntries(days.map(d => [d.key, d]));
-    const add = (when, field, n = 1) => { const d = when && by[dayKey(when)]; if (d) d[field] += n; return !!d; };
-    const todos = state.todos.filter(x => add(x.done, 'todos'));
-    const logs = state.logs.filter(x => add(x.at, 'logs'));
-    state.focus.forEach(x => add(x.at, 'focus', x.min));
-    state.reminded.forEach(x => add(x.at, 'reminders'));
-    const sum = f => days.reduce((s, d) => s + d[f], 0);
-    return { days, todos, logs, total: { todos: sum('todos'), focus: sum('focus'), logs: sum('logs'), reminders: sum('reminders') } };
+    return Array.from({ length: 7 }, (_, i) => {
+      const key = dayKey(addDays(start, i));
+      return { key, logs: logs.filter(l => dayKey(l.at) === key) };
+    });
   }
 
-  return { MIN, DAY, PRAYERS, pad, dayKey, fromKey, addDays, weekStart, prayerTimes, nextPrayer, clockAt, prayerAlerts, nextRepeat, skpProgress, nextPhase, weekRecap, webUrl, byHits, parseClips, clipKind, parseFound, baseName, fileSize };
+  return { MIN, DAY, PRAYERS, pad, dayKey, fromKey, addDays, weekStart, prayerTimes, nextPrayer, clockAt, prayerAlerts, nextRepeat, nextPhase, weekLogs, webUrl, byHits, parseClips, clipKind, parseFound, baseName, fileSize };
 })();
 if (typeof module !== 'undefined') module.exports = Logic;

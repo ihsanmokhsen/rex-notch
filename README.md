@@ -1,6 +1,6 @@
 # Rex Notch
 
-Dynamic island untuk Windows: poni di tengah atas setiap monitor dengan sepasang mata yang mengikuti kursor. Diarahkan atau diklik, poni membuka panel dengan enam menu: Cari berkas, Hari ini, Tugas (To-Do, Pengingat, Catatan), SKP (dengan Rekap mingguan), Waktu (Jam, Kalender, Shalat, Pomodoro), dan Simpanan (Clipboard, Tray, Pintasan).
+Dynamic island untuk Windows: poni di tengah atas setiap monitor dengan sepasang mata yang mengikuti kursor. Diarahkan atau diklik, poni membuka panel dengan enam menu: Cari berkas, Hari ini, Tugas (To-Do, Pengingat, Catatan), SKP (kegiatan harian dan rekap mingguannya), Waktu (Jam, Kalender, Shalat, Pomodoro), dan Simpanan (Clipboard, Tray, Pintasan).
 
 - Bangun: `.\build.ps1` (Rust, plus `rustup component add llvm-tools` untuk toolchain GNU)
 - Pasang: `.\install.ps1` ke `%LOCALAPPDATA%\Programs\RexNotch`
