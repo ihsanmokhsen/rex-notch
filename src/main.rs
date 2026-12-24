@@ -21,6 +21,7 @@ use std::cell::RefCell;
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicIsize, Ordering};
+use std::time::Instant;
 
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::core::{w, Interface, Result, BOOL, HSTRING, PCWSTR, PWSTR};
@@ -38,7 +39,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::{HiDpi::*, Shell::*, WindowsAndMessaging::*};
 
-use gaze::Gaze;
+use gaze::{Gaze, Tuck};
 
 const PAGE: &str = concat!(
     "<!doctype html><html lang=id><meta charset=utf-8><style>",
@@ -115,6 +116,9 @@ struct View {
     alerting: bool,
     /// Kursor sedang di monitor lain; halaman menggeser poninya keluar.
     away: Option<bool>,
+    tuck: Tuck,
+    /// Terakhir dikabarkan ke halaman: sedang menyingkir.
+    tucked: Option<bool>,
     /// Sudah menyimpan dan siap ditutup.
     done: bool,
 }
@@ -125,11 +129,15 @@ struct App {
     env: Option<ICoreWebView2Environment>,
     /// Urut dari monitor utama; yang pertama adalah pemimpin.
     views: Vec<View>,
+    /// Setelan: menyingkir selama ada jendela di belakang poni.
+    auto_tuck: bool,
     /// Setelan: sembunyi saat ada aplikasi layar penuh.
     hide_full: bool,
     cursor: (i32, i32),
     still: u32,
     poll: u32,
+    /// Jendela aktif pada detak sebelumnya.
+    front: HWND,
     /// Jendela terakhir yang aktif sebelum island, untuk mengembalikan fokus.
     previous: HWND,
     volume: Option<volume::Volume>,
@@ -327,6 +335,9 @@ fn poll_cursor() {
         }
         GetForegroundWindow()
     };
+    if app(|a| std::mem::replace(&mut a.front, fg) != fg) {
+        check_covered();
+    }
     let (next, moved, poll) = app(|a| {
         if !fg.is_invalid() && fg != a.hwnd && a.view(fg).is_none() {
             a.previous = fg;
@@ -340,11 +351,16 @@ fn poll_cursor() {
             let m = &v.monitor;
             let here = (m.left..m.right).contains(&p.x) && (m.top..m.bottom).contains(&p.y);
             if v.away.replace(!here) != Some(!here) {
-                moved.push((v.hwnd, !here));
+                moved.push((v.hwnd, "away", !here));
+            }
+            let over = gaze::inside(&v.outline, x, y);
+            let tucked = v.tuck.update(here.then_some((x - STAGE_W / 2.0, y)), over, Instant::now());
+            if v.tucked.replace(tucked) != Some(tucked) {
+                moved.push((v.hwnd, "tuck", tucked));
             }
             // Mata di monitor yang tidak dipakai cukup bergerak kasar.
-            let step = if here { 1.0 } else { 4.0 };
-            let g = gaze::look(x - STAGE_W / 2.0, y, step, gaze::inside(&v.outline, x, y));
+            let step = if here && !tucked { 1.0 } else { 4.0 };
+            let g = gaze::look(x - STAGE_W / 2.0, y, step, over);
             // Kirim hanya kalau tatapan benar-benar berubah.
             if v.gaze.replace(g) != Some(g) {
                 next.push((v.hwnd, g));
@@ -357,8 +373,8 @@ fn poll_cursor() {
         };
         (next, moved, poll)
     });
-    for (hwnd, away) in moved {
-        send(hwnd, "away", if away { "1" } else { "0" });
+    for (hwnd, what, on) in moved {
+        send(hwnd, what, if on { "1" } else { "0" });
     }
     for (hwnd, g) in next {
         send(hwnd, "cur", &g.to_string());
@@ -428,6 +444,50 @@ fn check_fullscreen() {
             }
         }
     }
+}
+
+/// Catat monitor mana yang bagian poninya sedang ditempati jendela lain.
+fn check_covered() {
+    let spots = app(|a| {
+        let on = a.auto_tuck;
+        let spot = |v: &View| {
+            let mid = (v.monitor.left + v.monitor.right) / 2;
+            let (w, h) = ((75.0 * v.scale) as i32, (20.0 * v.scale) as i32);
+            RECT { left: mid - w, right: mid + w, top: v.monitor.top, bottom: v.monitor.top + h }
+        };
+        a.views.iter().map(|v| on.then(|| spot(v))).collect::<Vec<_>>()
+    });
+    let mut covered = vec![false; spots.len()];
+    unsafe {
+        let mut next = GetTopWindow(None);
+        while let Ok(hwnd) = next {
+            let mut r = RECT::default();
+            if is_window_in_use(hwnd) && GetWindowRect(hwnd, &mut r).is_ok() {
+                for (c, s) in covered.iter_mut().zip(&spots) {
+                    *c |= s.is_some_and(|s| {
+                        r.left < s.right && r.right > s.left && r.top < s.bottom && r.bottom > s.top
+                    });
+                }
+            }
+            next = GetWindow(hwnd, GW_HWNDNEXT);
+        }
+    }
+    app(|a| a.views.iter_mut().zip(covered).for_each(|(v, c)| v.tuck.covered = c));
+}
+
+/// Jendela aplikasi yang benar-benar tampak; bukan bagian Windows, tooltip, atau milik kita.
+unsafe fn is_window_in_use(hwnd: HWND) -> bool {
+    if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+        return false;
+    }
+    if GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 != 0 {
+        return false;
+    }
+    // Aplikasi yang dibekukan dan desktop virtual lain: ada, tetapi tidak terlihat.
+    let mut cloaked = 0u32;
+    let size = size_of::<u32>() as u32;
+    let _ = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, (&raw mut cloaked).cast(), size);
+    cloaked == 0 && !is_shell(hwnd)
 }
 
 /// Buka panel di monitor tempat kursor berada.
@@ -649,7 +709,7 @@ fn on_message(hwnd: HWND, text: &str) {
     match cmd {
         "ready" => {
             // Halaman baru belum tahu posisi kursor: kirim ulang pada detak berikutnya.
-            app(|a| a.view(hwnd).map(|v| (v.away, v.gaze) = (None, None)));
+            app(|a| a.view(hwnd).map(|v| (v.away, v.tucked, v.gaze) = (None, None, None)));
             let leader = app(|a| a.views.first().is_some_and(|v| v.hwnd == hwnd));
             send(hwnd, "leader", if leader { "1" } else { "0" });
             send(hwnd, "autostart", if autostart_on() { "1" } else { "0" });
@@ -763,6 +823,10 @@ fn on_message(hwnd: HWND, text: &str) {
         "hidefull" => {
             app(|a| a.hide_full = body == "1");
             check_fullscreen();
+        }
+        "autotuck" => {
+            app(|a| a.auto_tuck = body == "1");
+            check_covered();
         }
         "launch" => launch(body),
         "autostart" => set_autostart(body == "1"),
@@ -918,6 +982,7 @@ extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRES
             T_CURSOR => poll_cursor(),
             T_FULLSCREEN => {
                 check_fullscreen();
+                check_covered();
                 check_sleepy();
             }
             T_CLIP => {

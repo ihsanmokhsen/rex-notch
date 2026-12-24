@@ -28,7 +28,7 @@ const fresh = () => ({
   todos: [], notes: [], logs: [], focus: [], links: [], clips: [], tray: [], last: {},
   pomo: { phase: 'focus', running: false, end: 0, left: 25 * MIN, count: 0, task: '' },
   set: {
-    openOn: 'hover', idleText: true, hud: true, hideFull: false, clip: true, sound: true,
+    openOn: 'hover', idleText: true, hud: true, tuck: true, hideFull: false, clip: true, sound: true,
     city: { 7: 'Jakarta', 8: 'Kupang', 9: 'Jayapura' }[zone] || 'Jakarta', lat: 0, lon: 0, tz: zone,
     prayer: { lead: 10, fix: 0, on: Object.fromEntries(L.PRAYERS.map(p => [p, true])) },
     pomo: { focus: 25, short: 5, long: 15, every: 4 },
@@ -84,9 +84,11 @@ const outline = name => {
   return out.join();
 };
 
-// away: kursor ada di monitor lain, poni digeser keluar layar.
-let away = false, areaName = 'near';
-const sendArea = name => { areaName = name; native('outline', away && mode !== 'open' ? '' : outline(name)); };
+// away: kursor ada di monitor lain. tucked: ada jendela di belakang poni.
+// Keduanya menggeser poni keluar layar; pengingat dan bar volume tetap muncul saat tucked.
+let away = false, tucked = false, areaName = 'near';
+const gone = () => mode !== 'open' && (away || (tucked && mode === 'idle'));
+const sendArea = name => { areaName = name; native('outline', gone() ? '' : outline(name)); };
 const brief = () => mode === 'idle' || mode === 'volume';
 let mode = 'idle', near = false, over = false, pinned = false, tab = 'today';
 let hoverTimer = 0, leaveTimer = 0, shrinkTimer = 0, blinkTimer = 0;
@@ -102,20 +104,19 @@ function setMode(next) {
   clearTimeout(shrinkTimer);
   const area = next === 'idle' ? 'near' : next;
   // Membesar: area klik dilebarkan dulu. Mengecil: tunggu animasi selesai.
-  if (grow) sendArea(area);
+  if (grow) { sendArea(area); slide(); }
   else shrinkTimer = setTimeout(() => { sendArea(area); slide(); }, 440);
   scheduleBlink();
 }
 // Panel yang masih terbuka (disematkan atau sedang diketik) tetap di tempatnya.
 function slide() {
-  document.body.classList.toggle('away', away && mode !== 'open');
+  document.body.classList.toggle('away', gone());
 }
 let awayTimer = 0;
-function onAway(b) {
-  away = b === '1';
+function onHide() {
   clearTimeout(awayTimer);
   slide();
-  if (away) awayTimer = setTimeout(() => sendArea(areaName), 220); else sendArea(areaName);
+  if (gone()) awayTimer = setTimeout(() => sendArea(areaName), 220); else sendArea(areaName);
 }
 let hudTimer = 0;
 function showHud(kind, wait) {
@@ -169,7 +170,7 @@ function scheduleBlink() {
   clearTimeout(blinkTimer);
   if (mode !== 'idle' || reduced.matches) return;
   blinkTimer = setTimeout(() => {
-    if (mode === 'idle' && !near && !away && !sleepy) {
+    if (mode === 'idle' && !near && !gone() && !sleepy) {
       document.body.classList.add('blink');
       setTimeout(() => document.body.classList.remove('blink'), 120);
     }
@@ -567,7 +568,7 @@ const VIEWS = {
     const s = S.set, check = (l, k, v) => `<label class="set"><span>${l}</span><input type="checkbox" data-set="${k}" ${v ? 'checked' : ''}></label>`;
     return `<h2>Setelan</h2>${saveError ? `<p class="bad">Data gagal disimpan: ${esc(saveError)}</p>` : ''}<div class="list">
       <label class="set"><span>Buka island saat</span><select data-set="openOn"><option value="hover" ${s.openOn === 'hover' ? 'selected' : ''}>Diarahkan atau diklik</option><option value="click" ${s.openOn === 'click' ? 'selected' : ''}>Diklik saja</option></select></label>
-      ${check('Tampilkan jam dan info saat tertutup', 'idleText', s.idleText)}${check('Sembunyikan saat ada aplikasi layar penuh', 'hideFull', s.hideFull)}${check('Munculkan bar saat volume diubah', 'hud', s.hud)}${check('Simpan riwayat clipboard selama aplikasi berjalan', 'clip', s.clip)}${check('Bunyi pengingat', 'sound', s.sound)}
+      ${check('Tampilkan jam dan info saat tertutup', 'idleText', s.idleText)}${check('Menyingkir bila menutupi jendela; tahan kursor di tepi atas untuk memanggil', 'tuck', s.tuck)}${check('Sembunyikan saat ada aplikasi layar penuh', 'hideFull', s.hideFull)}${check('Munculkan bar saat volume diubah', 'hud', s.hud)}${check('Simpan riwayat clipboard selama aplikasi berjalan', 'clip', s.clip)}${check('Bunyi pengingat', 'sound', s.sound)}
       <label class="set"><span>Jalankan saat Windows dimulai</span><input type="checkbox" data-autostart ${ui.autostart ? 'checked' : ''}></label>
       <div class="set"><span>Tutup aplikasi</span><button class="btn" data-act="quit">Keluar</button></div></div>`;
   },
@@ -738,6 +739,7 @@ document.addEventListener('change', e => {
   const untouched = d.set.startsWith('pomo.') && !S.pomo.running && S.pomo.left === phaseMs(S.pomo.phase);
   at[key] = v;
   if (untouched) S.pomo.left = phaseMs(S.pomo.phase);
+  if (d.set === 'tuck') native('autotuck', v ? '1' : '0');
   if (d.set === 'hideFull') native('hidefull', v ? '1' : '0');
   if (d.set === 'clip') native('clipwatch', v ? '1' : '0');
   save(); render();
@@ -803,7 +805,8 @@ const ON = {
   autostart: b => { ui.autostart = b === '1'; if (tab === 'settings') render(); },
   savefail: b => { saveError = b; tab = 'settings'; open('settings'); },
   quit: () => { flush(); native('exit'); },
-  away: onAway,
+  away: b => { away = b === '1'; onHide(); },
+  tuck: b => { tucked = b === '1'; onHide(); },
   smile,
   sleepy: b => { sleepy = b === '1'; updateMood(); },
   volume: b => onVolume(b, false),
@@ -828,6 +831,7 @@ const ON = {
     S = merge(fresh(), JSON.parse(b));
     native('clipwatch', S.set.clip ? '1' : '0');
     native('hidefull', S.set.hideFull ? '1' : '0');
+    native('autotuck', S.set.tuck ? '1' : '0');
     if (mode === 'open' && !typing()) render();
     tick();
   },
@@ -842,6 +846,7 @@ const ON = {
     S = merge(fresh(), got);
     native('clipwatch', S.set.clip ? '1' : '0');
     native('hidefull', S.set.hideFull ? '1' : '0');
+    native('autotuck', S.set.tuck ? '1' : '0');
     tick();
   },
 };
